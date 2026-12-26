@@ -1,0 +1,37 @@
+{
+  "exclude": [
+    ".git",
+    "node_modules",
+    ".venv",
+    "venv",
+    "__pycache__",
+    ".pytest_cache",
+    "dist",
+    "build",
+    "*.egg-info",
+    ".ruff_cache",
+    ".env",
+    ".env.*",
+    "*.pem",
+    "*.key"
+  ],
+  "keep": [
+    ".env.example"
+  ],
+  "sandbox": {
+    "image": "python:3.12-slim",
+    "apt": [
+      "git",
+      "ripgrep"
+    ],
+    "setup": [
+      "pip install -e ."
+    ],
+    "ports": [],
+    "memory": "4g",
+    "cpus": "2"
+  },
+  "port": 8703,
+  "allowed_hosts": [],
+  "allowed_origins": []
+}
