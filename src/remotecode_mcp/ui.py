@@ -9,6 +9,8 @@ from rich.prompt import Prompt
 from rich.table import Table
 from rich.text import Text
 
+from .oauth import CLIENT_ID, client_secret
+
 out = Console(highlight=False)
 err = Console(stderr=True, highlight=False)
 
@@ -66,7 +68,15 @@ def ask_mode(root) -> str:
     return "safe" if Prompt.ask("Choose", choices=["1", "2"], console=out) == "1" else "direct"
 
 
-def running_panel(mode: str, port: int, token: str, background: bool) -> None:
+def oauth_panel(public_url: str, token: str) -> None:
+    rows = [("Server URL", f"{public_url}/mcp"), ("Client ID", CLIENT_ID),
+            ("Client secret", client_secret(token))]
+    panel("OAuth (for remote agents)", fields(rows), "magenta")
+    say("Enter these in the agent. In the browser page that opens, paste the access token.", "dim")
+
+
+def running_panel(mode: str, port: int, token: str, background: bool,
+                  public_url: str | None = None) -> None:
     url = f"http://127.0.0.1:{port}/mcp"
     rows = [("Mode", mode_text(mode)), ("Port", str(port)), ("URL", url), ("Token", token)]
     panel("remotecode_mcp is running", fields(rows), "green" if mode == "safe" else "yellow")
@@ -77,6 +87,9 @@ def running_panel(mode: str, port: int, token: str, background: bool) -> None:
     say(json.dumps({"mcpServers": {"remotecode_mcp": {
         "type": "http", "url": url, "headers": {"Authorization": f"Bearer {token}"}}}}, indent=2))
     say("")
+    if public_url:
+        oauth_panel(public_url, token)
+        say("")
     if background:
         say("Running in the background: you can use or close this window.", "green")
         say("remotecode logs -f   watch the agent\nremotecode stop      stop the server", "dim")

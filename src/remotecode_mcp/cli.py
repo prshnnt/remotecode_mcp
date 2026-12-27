@@ -63,7 +63,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="remotecode", description="Serve a project to AI agents over MCP.")
     parser.add_argument("command", nargs="?",
                         help="start (default, background), safe, direct, stop, status, list,\n"
-                             "info, logs, pull, init, token")
+                             "info, logs, pull, init, token, oauth")
     parser.add_argument("folder", nargs="?", default=".")
     parser.add_argument("internal_port", nargs="?", help=argparse.SUPPRESS)
     parser.add_argument("--mode", choices=["direct", "safe"])
@@ -73,6 +73,8 @@ def main() -> None:
                         help="direct mode: also accept this Host header, e.g. a tunnel domain")
     parser.add_argument("--allow-origin", action="append", default=[], metavar="URL",
                         help="also accept browser-style requests from this origin")
+    parser.add_argument("--public-url", metavar="URL",
+                        help="address remote agents use (your tunnel); turns on OAuth. 'off' to forget")
     parser.add_argument("-f", "--follow", action="store_true", help="logs: keep watching")
     parser.add_argument("--background", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--item", action="append", default=[], help=argparse.SUPPRESS)
@@ -95,7 +97,8 @@ def main() -> None:
     if args.command == "internal":  # runs inside the container
         from .serve import serve
         serve(root, "safe", os.environ.pop("REMOTECODE_TOKEN"), int(args.internal_port), host="0.0.0.0",
-              origins=json.loads(os.environ.get("REMOTECODE_ORIGINS", "[]")))
+              origins=json.loads(os.environ.get("REMOTECODE_ORIGINS", "[]")),
+              public_url=os.environ.get("REMOTECODE_PUBLIC_URL") or None)
         return
 
     try:
@@ -128,16 +131,26 @@ def run_command(args, root: Path) -> None:
         return
     cfg = config.load(root)
     cfg["allowed_origins"] += args.allow_origin
+    public_url = config.public_url(root, cfg, args.public_url)
+    cfg["public_url"] = public_url  # the sandbox reads it from here
     if command == "token":
         print(config.rotate_token(root) if args.rotate else config.token(root))
         if args.rotate:
             ui.err.print("Restart remotecode to use it (safe mode: pull first, then --fresh).")
         return
+    if command == "oauth":
+        if not public_url:
+            fail("Set the address agents use first: remotecode oauth --public-url https://<your-domain>")
+        key = config.token_in_use(root) if instances.running(root) else config.token(root)
+        ui.oauth_panel(public_url, key)
+        ui.say("A server that is already running needs a restart to pick up a new URL.", "dim")
+        return
     if command == "info":
         live = instances.running(root)
         if not live:
             fail("Not running for this folder. Start it with: remotecode start")
-        ui.running_panel(live["mode"], live["port"], config.token_in_use(root), background=True)
+        ui.running_panel(live["mode"], live["port"], config.token_in_use(root), background=True,
+                         public_url=public_url)
         return
     if command == "logs":
         background.show_log(root, args.follow)
@@ -197,7 +210,9 @@ def run_command(args, root: Path) -> None:
             for value in values:
                 extra += [flag, value]
         extra += [f for f, on in (("--fresh", args.fresh), ("--discard", args.discard)) if on]
-        if not background.start(root, mode, extra):
+        if args.public_url:
+            extra += ["--public-url", args.public_url]
+        if not background.start(root, mode, extra, public_url):
             sys.exit(1)
         return
     output = "json" if args.json else "quiet" if args.background else "screen"
@@ -208,4 +223,5 @@ def run_command(args, root: Path) -> None:
         token = config.token(root)
         serve(root, "direct", token, port, parent_pipe=args.parent_pipe, track=True,
               hosts=cfg["allowed_hosts"] + args.allow_host, origins=cfg["allowed_origins"],
-              on_ready=lambda: announce("direct", port, token, output))
+              public_url=public_url,
+              on_ready=lambda: announce("direct", port, token, output, public_url))

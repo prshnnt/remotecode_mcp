@@ -6,6 +6,7 @@ import os
 import secrets
 import shutil
 from pathlib import Path
+from urllib.parse import urlsplit
 
 CONFIG_NAME = ".remotecode.json"
 OLD_CONFIG_NAMES = (".tether.json", ".projectmcp.json")  # the app's earlier names
@@ -27,6 +28,7 @@ DEFAULTS = {
     "port": None,
     "allowed_hosts": [],
     "allowed_origins": [],
+    "public_url": None,
 }
 
 
@@ -58,6 +60,7 @@ def check(cfg: dict, user: dict) -> None:
     need(isinstance(box["ports"], list) and all(map(valid_port, box["ports"])),
          "'sandbox.ports' must be a list of port numbers")
     need(cfg["port"] is None or valid_port(cfg["port"]), "'port' must be a port number or null")
+    need(cfg["public_url"] is None or isinstance(cfg["public_url"], str), "'public_url' must be text or null")
 
 
 def config_path(root: Path) -> Path:
@@ -145,6 +148,33 @@ def token_in_use(root: Path) -> str:
 def rotate_token(root: Path) -> str:
     (state_dir(root) / "token").unlink(missing_ok=True)
     return token(root)
+
+
+def clean_public_url(url: str) -> str:
+    """https://host[:port], the address remote agents use. A trailing /mcp is dropped."""
+    text = url.strip().rstrip("/").removesuffix("/mcp")
+    parts = urlsplit(text)
+    local_http = parts.scheme == "http" and parts.hostname in ("localhost", "127.0.0.1")
+    secure = parts.scheme == "https" or local_http
+    if (not secure or not parts.hostname or "@" in parts.netloc or parts.path or parts.query
+            or parts.fragment or any(c <= " " or c in '"<>\\' for c in text)):
+        raise ConfigError(f"Public URL must look like https://name.ngrok-free.app, not {url!r}")
+    return f"{parts.scheme}://{parts.netloc.lower()}"
+
+
+def public_url(root: Path, cfg: dict, given: str | None = None) -> str | None:
+    """--public-url is remembered for this project; "off" forgets it. OAuth is on when set."""
+    saved = state_dir(root) / "public-url"
+    if given == "off":
+        saved.unlink(missing_ok=True)
+        return None
+    if given:
+        url = clean_public_url(given)
+        saved.write_text(url, encoding="utf-8")
+        return url
+    if cfg["public_url"]:
+        return clean_public_url(cfg["public_url"])
+    return saved.read_text(encoding="utf-8").strip() if saved.exists() else None
 
 
 def port(root: Path, cfg: dict) -> int:

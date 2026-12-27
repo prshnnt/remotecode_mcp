@@ -135,10 +135,11 @@ def create(root: Path, cfg: dict, port: int, token: str, log) -> None:
         "create", "--name", name, "--init",
         "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
         "--pids-limit", "512", "--memory", str(box["memory"]), "--cpus", str(box["cpus"]),
-        *publish, "-e", "REMOTECODE_TOKEN", "-e", "REMOTECODE_ORIGINS", name,
+        *publish, "-e", "REMOTECODE_TOKEN", "-e", "REMOTECODE_ORIGINS", "-e", "REMOTECODE_PUBLIC_URL", name,
         "/opt/mcp/bin/python", "-m", "remotecode_mcp", "internal", "/workspace", str(port),
         env={**os.environ, "REMOTECODE_TOKEN": token,
-             "REMOTECODE_ORIGINS": json.dumps(cfg["allowed_origins"])},
+             "REMOTECODE_ORIGINS": json.dumps(cfg["allowed_origins"]),
+             "REMOTECODE_PUBLIC_URL": cfg["public_url"] or ""},
     )
     (config.state_dir(root) / "baseline.json").write_text(json.dumps(baseline), encoding="utf-8")
 
@@ -286,12 +287,12 @@ def apply(root: Path, items) -> Path | None:
     return backup if saved else None
 
 
-def container_settings(name: str) -> tuple[int, str]:
-    """The port and token an existing container was created with."""
+def container_settings(name: str) -> tuple[int, str, str | None]:
+    """The port, token and public URL an existing container was created with."""
     found = docker("container", "inspect", "-f", "{{json .Config}}", name)
     data = json.loads(found.stdout)
     env = dict(item.split("=", 1) for item in data["Env"])
-    return int(data["Cmd"][-1]), env["REMOTECODE_TOKEN"]
+    return int(data["Cmd"][-1]), env["REMOTECODE_TOKEN"], env.get("REMOTECODE_PUBLIC_URL") or None
 
 
 def wait_until_up(port: int, proc) -> bool:
@@ -322,11 +323,15 @@ def run(root: Path, cfg: dict, port: int, fresh: bool, discard: bool,
                                "or add --discard to throw them away.")
         docker("rm", "-f", name)
     token = config.token(root)
+    public_url = cfg["public_url"]
     if exists(root):
         log("Resuming the existing sandbox. It does NOT include edits you made since it was "
             "created; use --fresh to copy the project again.")
         wanted = port
-        port, current = container_settings(name)
+        port, current, address = container_settings(name)
+        if address != public_url:
+            log("The public URL changed since this sandbox was created; use --fresh to apply it.")
+            public_url = address
         if port != wanted:
             log(f"This sandbox was created on port {port}; use --fresh to move it to {wanted}.")
         if current != token:
@@ -349,7 +354,7 @@ def run(root: Path, cfg: dict, port: int, fresh: bool, discard: bool,
             raise SandboxError(f"The sandbox did not start. See: docker logs {name}")
         (config.state_dir(root) / "token-in-use").write_text(token, encoding="utf-8")
         tracker = Tracker(root, port, "safe", stop)
-        announce("safe", port, token, output)
+        announce("safe", port, token, output, public_url)
         while proc.poll() is None:
             time.sleep(0.5)
     finally:

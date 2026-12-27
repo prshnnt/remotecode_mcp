@@ -35,7 +35,7 @@ def spawn(root: Path, mode: str, extra: list[str]):
                                 stderr=subprocess.STDOUT, env=env, **options)
 
 
-def start(root: Path, mode: str, extra: list[str]) -> bool:
+def start(root: Path, mode: str, extra: list[str], public_url: str | None = None) -> bool:
     proc = spawn(root, mode, extra)
     try:
         with ui.out.status("[cyan]Starting...[/]") as status:
@@ -52,7 +52,8 @@ def start(root: Path, mode: str, extra: list[str]) -> bool:
         return True
     live = instances.running(root)
     if live and proc.poll() is None:
-        ui.running_panel(live["mode"], live["port"], config.token_in_use(root), background=True)
+        ui.running_panel(live["mode"], live["port"], config.token_in_use(root),
+                         background=True, public_url=public_url)
         return True
     for line in tail(log_path(root)):
         ui.say(line)
