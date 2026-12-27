@@ -2,7 +2,7 @@
   "name": "remotecode-mcp",
   "displayName": "remotecode_mcp",
   "description": "Serve the open project to AI agents over MCP, directly or in a Docker sandbox",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "publisher": "local",
   "license": "MIT",
   "repository": {
