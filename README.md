@@ -44,6 +44,19 @@ In direct mode, `--allow-host <your-domain>` replaces `--host-header`. If the ag
 `Origin` header, add `--allow-origin <origin>` (safe mode: applies when the sandbox is created).
 Read SECURITY.md first.
 
+### Agents that only offer OAuth
+
+Tell remotecode the address the agent will use, once (it is remembered for the project):
+
+    remotecode start --public-url https://<your-domain>
+
+The terminal then shows the server URL, client ID and client secret (`remotecode oauth` shows them
+again). Enter them in the agent. A browser page opens: paste the access token (`remotecode token`)
+and choose Allow. The sign-in survives restarts and lapses after 30 days without use.
+`remotecode token --rotate` signs every agent out. `--public-url off` turns OAuth off.
+
+In safe mode the address is fixed when the sandbox is created; use `--fresh` to change it.
+
 ## VS Code
 
 Open a project and pick a mode once; after that it starts by itself. Click "MCP: ..." in the

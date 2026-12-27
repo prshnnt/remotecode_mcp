@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0
+
+- OAuth sign-in (client ID and secret) for agents that have no API key option. Turn it on with
+  `--public-url`; `remotecode oauth` shows the values. The bearer token keeps working.
+
 ## 0.6.0
 
 - Renamed to **remotecode_mcp**; the command is `remotecode`. Tokens, ports and settings carry over.
